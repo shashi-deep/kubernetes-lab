@@ -31,8 +31,8 @@ drain, no budget            1304 sent    146 failed   11.2%
 drain, with budget          3306 sent      0 failed    0.0%
 ```
 
-The failure counts before the full fix vary between runs. In eight measurements, the first line was between
-39.4% and 62.6%. The tests require 0 failures for the two lines with the full fix.
+The failure counts before the full fix vary between runs. In ten measurements, the first line was between
+39.4% and 63.2%. The tests require 0 failures for the two lines with the full fix.
 
 ## What each step changes
 
