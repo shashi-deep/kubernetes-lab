@@ -1,0 +1,14 @@
+resources: [../1-before]
+patches:
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: web}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: web
+                readinessProbe:
+                  httpGet: {path: /healthz, port: http}
+                  periodSeconds: 1

@@ -1,0 +1,16 @@
+resources: [../3-graceful-stop]
+patches:
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: web}
+      spec:
+        template:
+          spec:
+            # Must cover the preStop sleep plus the slowest request.
+            terminationGracePeriodSeconds: 30
+            containers:
+              - name: web
+                lifecycle:
+                  preStop:
+                    sleep: {seconds: 5}

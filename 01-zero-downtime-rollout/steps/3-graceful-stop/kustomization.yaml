@@ -1,0 +1,13 @@
+resources: [../2-readiness]
+patches:
+  - patch: |
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata: {name: web}
+      spec:
+        template:
+          spec:
+            containers:
+              - name: web
+                env:
+                  - {name: GRACEFUL_STOP, value: "true"}
