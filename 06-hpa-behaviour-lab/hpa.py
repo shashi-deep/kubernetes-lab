@@ -35,7 +35,7 @@ class Autoscaler:
     up: Rules = UP
     down: Rules = DOWN
     # An HPA with no "behavior" at all takes an older path in the controller. It allows double the
-    # pods (or 4) per sync, and it chases the highest recent recommendation upwards as well.
+    # pods (or 4) per sync, and it also scales up towards the highest recent recommendation.
     has_behavior: bool = True
     recommendations: list[tuple[float, int]] = field(default_factory=list)
     changes: list[tuple[float, int]] = field(default_factory=list)  # (time, +added or -removed)

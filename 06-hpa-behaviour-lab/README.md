@@ -1,11 +1,11 @@
-# HPA behaviour lab
+# HPA behaviour simulator
 
-An autoscaler can hurt in two ways. With no scale-down window it adds and removes pods all day. With a
-careful scale-up policy it arrives long after the traffic did. This is a small simulator of the
-HorizontalPodAutoscaler for trying such settings in a second instead of an afternoon.
+A simulator of the HorizontalPodAutoscaler that shows the effect of `behavior` settings without a cluster.
+It covers two common problems: an autoscaler without a scale-down window that keeps adding and removing
+pods, and one with a cautious scale-up policy that reacts long after the traffic arrived.
 
-Its decisions are checked against the real HPA controller: the same 180 metric values, the same 180
-replica counts.
+Its decisions are checked against the real HPA controller. Both got the same 180 metric values and gave the
+same 180 replica counts.
 
 ## Run it
 
@@ -40,10 +40,11 @@ start. The target is 100 per pod.
 | default, target 70 instead of 100 | 5.21% | 703 |
 | default, at least 12 pods | 3.96% | 650 |
 
-The defaults are good at both, and no setting removes the drop in the second table. Pods that do not
-exist yet need time to start, so what is left has to come from spare capacity.
+The defaults drop nothing in the first case and far less than the slow policy in the second. No setting
+here removes the drop in the second table, because new pods need time to start. Spare capacity, through a
+lower target or a higher minimum, reduces it further and costs more pod minutes.
 
-## A surprise in the real controller
+## Default `behavior` and no `behavior` can differ
 
 The docs list default values for `behavior` and say they match what happens without it. For a peak
 that lasts one sync, they did not. Two HPAs in kind got the same metric: 200, then 1600 once, then 200.
@@ -61,7 +62,7 @@ raise it. Both paths are in the simulator.
 
 ## How the comparison works
 
-- A small [external metrics API](cluster/fake_metrics.py) plays back a script. The controller asks once
+- An [external metrics API](cluster/fake_metrics.py) plays back a script. The controller asks once
   per sync, so each decision has one known input.
 - The simulator gets the times and values the controller saw, and runs on from its own answers.
 - Five HPAs with 36 syncs each cover both code paths, both policy types, `selectPolicy` Max and Min,

@@ -1,23 +1,25 @@
 # kubernetes-lab
 
-Seven small Kubernetes projects. Each takes one problem that people run into, shows it happening, and
-shows a fix that is tested. The cluster tests run in GitHub Actions on a real
-[kind](https://kind.sigs.k8s.io/) cluster with Kubernetes 1.37.0, and the output in each README is copied
-from those runs.
+Reproductions and fixes for common Kubernetes problems: requests lost in a rollout, unsafe pods, open
+network paths, indirect admin access, half-built objects, unstable autoscaling and manifests that cause an
+outage. Each project shows the problem happening and tests the fix.
 
-| Project | Problem | Result |
+The cluster tests run in GitHub Actions on a [kind](https://kind.sigs.k8s.io/) cluster with Kubernetes
+1.37.0. The output in each README is copied from those runs.
+
+| Project | Problem | Approach and result |
 | --- | --- | --- |
-| [01-zero-downtime-rollout](01-zero-downtime-rollout) | A rolling update drops requests | 528 of 843 requests failed before, 0 of 3231 with the full fix |
-| [02-admission-policies](02-admission-policies) | Bad pods get past review | 7 of 7 bad manifests refused with the right message, 6 of 6 good ones accepted |
-| [03-network-policy-tests](03-network-policy-tests) | Nobody knows what a NetworkPolicy really allows | 30 connections tested: 22 wrongly open before, 0 after, and one extra dash reopens 3 |
-| [04-rbac-auditor](04-rbac-auditor) | Harmless-looking access leads to cluster-admin | Same answer as the API server on 320 of 320 questions |
-| [05-tiny-operator](05-tiny-operator) | An operator that crashes halfway leaves things half built | Recovers from a crash after each of its 6 writes |
-| [06-hpa-behaviour-lab](06-hpa-behaviour-lab) | The autoscaler flaps, or arrives too late | Simulator matches the real controller on 180 of 180 decisions |
-| [07-manifest-linter](07-manifest-linter) | Valid manifests that cause an outage later | 7 rules, 5 of them shown to be true on a cluster |
+| [01-zero-downtime-rollout](01-zero-downtime-rollout) | A rolling update drops requests | Readiness probe, graceful stop and preStop delay. 0 of 3231 requests failed, compared with 528 of 843 before |
+| [02-admission-policies](02-admission-policies) | Unsafe pods get past review | CEL policies in the API server, tested with manifests that must be refused and others that must be accepted |
+| [03-network-policy-tests](03-network-policy-tests) | It is unclear what a NetworkPolicy really allows | Every connection between the pods is tried and compared with a table. 22 were wrongly open before, 0 after |
+| [04-rbac-auditor](04-rbac-auditor) | Harmless-looking access leads to cluster-admin | An auditor that follows groups, aggregated roles and service accounts. Same answer as the API server on 320 of 320 questions |
+| [05-tiny-operator](05-tiny-operator) | An operator that crashes partway leaves objects half built | A loop that compares state, tested with a crash after each of its 6 writes |
+| [06-hpa-behaviour-lab](06-hpa-behaviour-lab) | The autoscaler flaps, or reacts too late | A simulator that matches the real controller on 180 of 180 decisions |
+| [07-manifest-linter](07-manifest-linter) | Valid manifests cause an outage later | A linter that states the consequence of each mistake, with most of its rules confirmed on a cluster |
 
 ## Run it
 
-You need [uv](https://docs.astral.sh/uv/). Three demos need no cluster:
+You need [uv](https://docs.astral.sh/uv/). The demos of 04, 06 and 07 need no cluster:
 
 ```
 uv run python 04-rbac-auditor/demo.py
@@ -40,7 +42,12 @@ uv run pytest 05-tiny-operator --cluster
 
 - Each folder has its own README with the problem, real output, how it works and its limits.
 - `tools/cluster.sh` creates the cluster, and `tools/kube.py` is a thin wrapper around kubectl.
-- CI runs one job per project. Tools are pinned by version and checksum, actions by commit, images by
+- CI runs one job per project. Tools are pinned by version and checksum, actions by commit, and images by
   digest where the tests depend on them.
 
-Everything here is synthetic: names, traffic and secrets are invented.
+## Scope and limits
+
+- The tests use kind clusters with one to three nodes on one CI machine. Large clusters, cloud load
+  balancers and ingress are not tested.
+- Everything is checked against Kubernetes 1.37.0 only.
+- Names, traffic and secrets are invented.

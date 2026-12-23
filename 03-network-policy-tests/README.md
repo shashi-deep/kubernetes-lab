@@ -1,8 +1,8 @@
 # Network policy tests
 
-A NetworkPolicy never says no to you. If the network plugin does not support policies, or a rule is a
-little too wide, everything still works and nobody notices. So this project writes down which
-connections should work, tries every pair of pods and ports, and compares.
+A test that tries every connection between a set of pods and compares the result with a table of what should
+work. It finds policies that are too wide, which nothing else reports: if a rule allows too much, or the
+network plugin does not support policies at all, every app keeps working.
 
 The apps are invented: `web`, `api` and `db` in the namespace `shop`, Prometheus and Grafana in
 `monitoring`, and a visitor in `default`. Six sources and six targets give 30 connections, not counting
@@ -41,19 +41,16 @@ grafana     open       blocked    blocked    OPEN       OPEN       OPEN
 3 open that should be blocked, 0 blocked that should be open
 ```
 
-## Three mistakes it catches
+## Mistakes it catches
 
-- **One extra dash.** With one item in `from`, the namespace and the pod label must both match. As two
-  items, either is enough, and all of `monitoring` gets in. Compare
+- One extra dash in `from`. As one item, the namespace and the pod label must both match. As two items,
+  either is enough, and all of `monitoring` gets in. Compare
   [the policy](policies/50-metrics.yaml) with [the mistake](mistakes/metrics-extra-dash.yaml).
-- **No DNS rule.** A test removes it. Every connection by IP still works and every name lookup fails,
-  which looks like a much bigger outage than it is.
-- **A plugin that ignores policies.** The API server accepts them anyway. One test only checks that
-  default-deny blocks anything at all.
-
-It also caught one of mine. My first table said that everyone may call the public web port. The test
-reported api and db as blocked. The policies were right: both ends must allow a connection, and nothing
-lets api or db call web. I corrected the table.
+- A missing DNS rule. One test removes it. Every connection by IP still works and the name lookup fails.
+- A plugin that ignores policies. The API server accepts them anyway, so one test only checks that
+  default-deny blocks the connections it covers.
+- A table that is wrong about direction. The web port accepts any source, but `api` and `db` still cannot
+  call it. Both ends must allow a connection, and default-deny covers what `api` and `db` send as well.
 
 ## How it works
 
@@ -72,11 +69,11 @@ lets api or db call web. I corrected the table.
   in CI.
 - Connections that are already open when a policy changes are not tested. What happens to them depends on
   the plugin.
-- The result is for one plugin. Run it on the one you use.
+- The result is for one plugin, and another one can behave differently.
 
 ## Sources and other tools
 
 - [Network Policies](https://kubernetes.io/docs/concepts/services-networking/network-policies/), including
   the two forms of `from` and the DNS warning
 - [Network policy recipes](https://github.com/ahmetb/kubernetes-network-policy-recipes)
-- [Cyclonus](https://github.com/mattfenwick/cyclonus) generates many more cases to test a plugin itself.
+- [Cyclonus](https://github.com/mattfenwick/cyclonus) generates test cases for the plugin itself.

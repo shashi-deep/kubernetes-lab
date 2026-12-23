@@ -1,7 +1,7 @@
 [project]
 name = "kubernetes-lab"
 version = "0.1.0"
-description = "Seven small Kubernetes projects, each proving one thing on a real API server"
+description = "Reproductions and fixes for common Kubernetes problems, tested on a real cluster"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["pyyaml>=6"]

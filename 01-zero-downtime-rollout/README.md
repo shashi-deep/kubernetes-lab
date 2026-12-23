@@ -1,11 +1,10 @@
-# A rolling update that drops no requests
+# Zero-downtime rolling update
 
-A Deployment replaces pods one at a time, so an update should not hurt. With the defaults it does: in
-this lab about half of the requests failed during the update. This project counts them on a real cluster,
-adds one fix at a time, and counts again.
+With default settings, a rolling update drops requests even though it replaces pods one at a time. This
+project counts the failed requests on a real cluster, adds one fix at a time, and counts again.
 
-The app is a small web server that needs 6 seconds to start and 0.2 seconds per request. There are 3
-replicas and 100 requests per second.
+The app is a web server that needs 6 seconds to start and 0.2 seconds per request. There are 3 replicas
+and 100 requests per second.
 
 ## Run it
 
@@ -32,44 +31,44 @@ drain, no budget            1311 sent    149 failed   11.4%
 drain, with budget          3323 sent      0 failed    0.0%
 ```
 
-The failing numbers move from run to run. The first line was between 43.5% and 62.6% in four
-measurements. The two zeros are what the tests insist on.
+The failure counts before the full fix vary between runs. In six measurements, the first line was between
+43.5% and 62.6%. The tests require 0 failures for the two lines with the full fix.
 
-## What each step fixes
+## What each step changes
 
-1. **Before.** Without a readiness probe a pod counts as ready when its process starts. The old pods are
-   gone before the new ones listen, and most requests get "connection refused".
-2. **A readiness probe** makes the rollout wait. What still fails is at the other end, when old pods stop.
-3. **A graceful stop.** On SIGTERM the server finishes the requests it has. Cut answers fell from 16 to 1.
-   New connections still fail, because nodes keep sending them to a pod that has already stopped.
-4. **A 5 second preStop sleep.** Kubernetes stops the pod and takes it out of the Service at the same
-   time. With the sleep, the pod keeps serving until every node has heard about it.
+1. Without a readiness probe, a pod counts as ready when its process starts. The old pods are gone before
+   the new ones listen, and most requests get "connection refused".
+2. A readiness probe makes the rollout wait for the new pods. The remaining failures happen when old pods
+   stop.
+3. With a graceful stop, the server finishes its open requests on SIGTERM. Answers that were cut off fell
+   from 16 to 1. New connections still fail, because nodes keep sending them to a pod that has stopped.
+4. A 5 second preStop sleep covers that gap. Kubernetes stops the pod and takes it out of the Service at
+   the same time, and the sleep keeps the pod serving until every node has removed it.
 
-A node drain is a different case. If all three pods are on that node, the fix above is not enough,
-because they all leave together. A [PodDisruptionBudget](pdb.yaml) makes them leave one by one. It does
-nothing for a rolling update, which follows `maxSurge` and `maxUnavailable` instead.
+A node drain needs one more object. If all three pods run on that node, they all leave together, and the
+fix above is not enough. A [PodDisruptionBudget](pdb.yaml) makes them leave one by one. It has no effect on
+a rolling update, which follows `maxSurge` and `maxUnavailable` instead.
 
-## A wrong result on the way
+## Stale connection entries in the measurement
 
-For a while the full fix still lost 9 to 25 requests, but only when it ran after the broken setups. On a
-new cluster it lost none. The cause was the measurement. Connections that went to a dead pod stay in the
-node's connection table for up to two minutes, and kube-proxy only cleans up such entries for UDP. When
-the load generator used the same source port again, the new connection followed the old entry to a pod
-that no longer existed.
+Connections to a dead pod stay in the node's connection table for up to two minutes, and kube-proxy only
+cleans up such entries for UDP. If the load generator uses the same source port again, the new connection
+follows the old entry to a pod that no longer exists.
 
-I logged the source port of each failure and compared it with that table. All 25 failures in two runs had
-such an old entry. With a new load generator pod, and so a new address, 0 of 6873 requests failed. Now
-every measurement starts with a new one. A real client that sends many requests from one address could
-see the same thing shortly after an outage.
+With one load generator pod for all measurements, this added 9 to 25 failures to the full fix when it ran
+after the broken setups. The source ports of 25 failures in two runs were compared with the connection
+table, and all 25 had an old entry. With a new load generator pod, and so a new address, 0 of 6873 requests
+failed. Every measurement therefore starts a new pod. A real client that sends many requests from one
+address could see the same effect shortly after an outage.
 
 ## Limits
 
-- 5 seconds is enough for this three-node kind cluster. A large cluster, or a cloud load balancer in
-  front, can need longer. `terminationGracePeriodSeconds` must cover the sleep and the slowest request.
-- Each request opens a new connection. Clients that keep connections open need the server to close them
-  while it stops, and this server does not support keep-alive at all.
+- 5 seconds is enough for this three-node kind cluster. Large clusters and cloud load balancers are not
+  tested and can need longer. `terminationGracePeriodSeconds` must cover the sleep and the slowest request.
+- Each request opens a new connection. Keep-alive is not tested and the server does not support it. Clients
+  that keep connections open need the server to close them while it stops.
 - The load generator runs inside the cluster and calls the Service address. Ingress is not tested.
-- Zero failures at 100 requests per second for about 30 seconds is not proof of zero forever.
+- The result covers 100 requests per second for about 30 seconds per measurement.
 
 ## Sources
 

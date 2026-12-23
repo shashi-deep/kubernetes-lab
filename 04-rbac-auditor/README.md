@@ -1,8 +1,9 @@
 # RBAC auditor that follows indirect access
 
-The dangerous permission is rarely called cluster-admin. It is "may start pods in the namespace where
-the deployer account lives". This tool reads RBAC objects and reports risky access together with the
-path that leads to it, including paths through groups, aggregated roles and other accounts.
+This tool reads RBAC objects and reports risky access together with the path that leads to it, including
+paths through groups, aggregated roles and other service accounts. Such access is hard to see in a single
+role: an account that may only start pods can use every service account in that namespace, and one of those
+may be a cluster admin.
 
 ## Run it
 
@@ -13,7 +14,7 @@ uv run python 04-rbac-auditor/demo.py
 uv run pytest 04-rbac-auditor
 ```
 
-On your own cluster or repo:
+For another cluster or repository:
 
 ```
 kubectl get sa,roles,rolebindings,clusterroles,clusterrolebindings -A -o json > rbac.json
@@ -40,14 +41,14 @@ HIGH     Group system:serviceaccounts:shop can read all secrets in namespace sho
 
 `examples/fixed.yaml` does the same jobs with narrower rules, and gives 0 findings.
 
-## Is it right?
+## Checked against the API server
 
-CI applies the risky example to a kind cluster and checks two things against the API server:
+CI applies the risky example to a kind cluster. It asks 8 subjects times 40 questions as
+SubjectAccessReviews. The auditor gave the same answer to all 320, from a live dump and from the YAML files
+alone.
 
-- **Same decisions.** 8 subjects times 40 questions, asked as SubjectAccessReviews. The auditor gave
-  the same answer to all 320, from a live dump and from the YAML files alone.
-- **The first finding is real.** The build bot may not read a secret in another namespace. It starts
-  a pod that uses the deployer account, and reads the same secret from the pod log:
+CI also follows the path in the first finding. The build bot may not read a secret in another namespace. It
+starts a pod that uses the deployer account, and reads the same secret from the pod log:
 
 ```
 direct: Error from server (Forbidden): secrets "demo" is forbidden: User "system:serviceaccount:ci:build-bot" cannot get resource "secrets" in API group "" in the namespace "vault"
@@ -66,6 +67,10 @@ through a pod: FAKE-0000
 
 ## Limits
 
+- A rule with `resourceNames` is only followed for service accounts, the group `system:masters` and the
+  role `cluster-admin`. Other named targets, such as one powerful user, are not reported.
+- `get` on `pods/exec` is not reported. Kubernetes 1.35 and later also require `create`, and a test confirms
+  it. On older versions `get` was enough.
 - Kubernetes does not store who is in a group. Pass it with `--member`, or groups show as unknown.
 - `system:masters` skips RBAC, so client certificates with that group are invisible here.
 - Admission rules can block the pod that a path relies on. The tool does not know about them.
@@ -79,4 +84,4 @@ through a pod: FAKE-0000
   each risk, including why `get` on `nodes/proxy` is not read-only.
 - The matching follows [evaluation_helpers.go](https://github.com/kubernetes/kubernetes/blob/v1.37.0/pkg/apis/rbac/v1/evaluation_helpers.go).
 - [rbac-police](https://github.com/PaloAltoNetworks/rbac-police) and
-  [KubiScan](https://github.com/cyberark/KubiScan) look for many more risky permissions.
+  [KubiScan](https://github.com/cyberark/KubiScan) cover more risky permissions.
