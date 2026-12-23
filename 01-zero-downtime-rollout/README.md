@@ -1,8 +1,8 @@
 # A rolling update that drops no requests
 
 A Deployment replaces pods one at a time, so an update should not hurt. With the defaults it does: in
-this lab more than half of the requests failed. This project counts them on a real cluster, adds one fix
-at a time, and counts again.
+this lab about half of the requests failed during the update. This project counts them on a real cluster,
+adds one fix at a time, and counts again.
 
 The app is a small web server that needs 6 seconds to start and 0.2 seconds per request. There are 3
 replicas and 100 requests per second.
@@ -32,7 +32,8 @@ drain, no budget            1311 sent    149 failed   11.4%
 drain, with budget          3323 sent      0 failed    0.0%
 ```
 
-The failing numbers move from run to run. The two zeros are what the tests insist on.
+The failing numbers move from run to run. The first line was between 43.5% and 62.6% in four
+measurements. The two zeros are what the tests insist on.
 
 ## What each step fixes
 
