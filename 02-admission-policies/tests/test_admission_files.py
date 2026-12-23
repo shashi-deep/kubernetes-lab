@@ -1,4 +1,4 @@
-"""Mistakes in the files that need no API server to find."""
+"""Checks on the policy and case files that need no API server."""
 
 import admission
 import yaml

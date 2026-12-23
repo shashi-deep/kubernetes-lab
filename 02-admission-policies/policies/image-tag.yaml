@@ -1,4 +1,5 @@
 # Images need a version tag or a digest. "web", "web:latest" and "registry:5000/web" are refused.
+# Pods are checked on UPDATE too, because "kubectl set image" can change the image of a running pod.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -10,7 +11,7 @@ spec:
       - apiGroups: [""]
         apiVersions: [v1]
         resources: [pods]
-        operations: [CREATE]
+        operations: [CREATE, UPDATE]
       - apiGroups: [""]
         apiVersions: [v1]
         resources: [pods/ephemeralcontainers]

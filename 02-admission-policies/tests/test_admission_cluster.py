@@ -21,6 +21,13 @@ spec:
     metadata: {labels: {app: legacy}}
     spec:
       containers: [{name: web, image: nginx}]
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: legacy}
+spec:
+  terminationGracePeriodSeconds: 0
+  containers: [{name: web, image: "nginx:latest"}]
 """
 
 
@@ -28,7 +35,7 @@ spec:
 def without_policies():
     admission.make_namespace()
     admission.remove_policies()
-    leftovers = ("pod/debug-target", "deploy/legacy")
+    leftovers = ("pod/debug-target", "pod/image-target", "pod/legacy", "deploy/legacy")
     kubectl("delete", *NS, *leftovers, "--ignore-not-found", "--grace-period=1")
     kubectl("apply", *NS, "-f", "-", stdin=LEGACY)
     return {name: admission.refusal(manifest) for name, manifest in BAD.items()}
@@ -62,6 +69,22 @@ def test_privileged_debug_container_is_refused():
     refused = run(*debug, "--profile=sysadmin")
     assert allowed.returncode == 0, allowed.stderr
     assert "not allowed: privileged container debugger" in refused.stderr
+
+
+def test_image_of_a_running_pod_cannot_be_changed_to_latest():
+    pod = copy.deepcopy(GOOD["version-tag"])
+    pod["metadata"]["name"] = "image-target"
+    kubectl("apply", *NS, "-f", "-", stdin=admission.yaml.safe_dump(pod))
+    kubectl("set", "image", *NS, "pod/image-target", "web=nginx:1.29.3")
+    refused = run("set", "image", *NS, "pod/image-target", "web=nginx:latest")
+    assert "image needs a version tag or a digest: web (nginx:latest)" in refused.stderr
+
+
+def test_old_pod_can_be_labelled_and_deleted_but_gets_no_debug_container():
+    kubectl("label", *NS, "pod/legacy", "team=web")
+    debug = run("debug", *NS, "legacy", "--image=busybox:1.37.0", "--attach=false")
+    assert "image needs a version tag or a digest: web (nginx:latest)" in debug.stderr
+    kubectl("delete", *NS, "pod/legacy", "--cascade=foreground", "--timeout=60s")
 
 
 def test_old_deployment_can_be_labelled_scaled_and_deleted_but_not_made_worse():

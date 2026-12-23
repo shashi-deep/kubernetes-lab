@@ -1,4 +1,4 @@
-"""Install the policies, and ask a real API server what it thinks of a manifest."""
+"""Install the policies and check manifests against a real API server."""
 
 from pathlib import Path
 
