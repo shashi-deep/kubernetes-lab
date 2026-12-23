@@ -77,3 +77,31 @@ def test_load_generator_keeps_its_rate_and_counts_failures():
     output, _ = proc.communicate(timeout=30)
     result = json.loads(output)
     assert result["failed"] == result["sent"] >= 50
+
+
+def test_load_generator_keeps_its_rate_when_nothing_answers():
+    """Each request stays open until its timeout, so the open ones add up to hundreds."""
+    arrived, accepted = [], []
+    listener = socket.create_server(("127.0.0.1", 0), backlog=512)
+
+    def accept():
+        while True:
+            try:
+                accepted.append(listener.accept()[0])
+            except OSError:  # the listener is closed
+                return
+            arrived.append(time.monotonic())
+
+    threading.Thread(target=accept, daemon=True).start()
+    command = [sys.executable, str(ROOT / "load.py"), f"127.0.0.1:{listener.getsockname()[1]}"]
+    pipe = subprocess.PIPE
+    proc = subprocess.Popen([*command, "200"], stdin=pipe, stdout=pipe, text=True)
+    assert proc.stdout.readline() == "started\n"
+    start = time.monotonic()
+    time.sleep(3.5)
+    proc.kill()
+    proc.communicate()
+    listener.close()
+    for connection in accepted:
+        connection.close()
+    assert sum(moment < start + 3.5 for moment in arrived) > 500

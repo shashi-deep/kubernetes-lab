@@ -1,4 +1,4 @@
-"""A small web server that is slow to start, like many real ones, and can stop in two ways."""
+"""A web server that needs time to start, and stops either at once or after open requests."""
 
 import os
 import signal
