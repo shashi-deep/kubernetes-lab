@@ -22,17 +22,17 @@ uv run pytest 01-zero-downtime-rollout --cluster        # all of it, about six m
 From the cluster tests in CI, without the column that lists the types of error:
 
 ```
-rollout, 1-before            843 sent    528 failed   62.6%
-rollout, 2-readiness        2934 sent     88 failed    3.0%
-rollout, 3-graceful-stop    2836 sent     72 failed    2.5%
-rollout, 4-prestop-delay    3231 sent      0 failed    0.0%
+rollout, 1-before            741 sent    452 failed   61.0%
+rollout, 2-readiness        2842 sent    102 failed    3.6%
+rollout, 3-graceful-stop    2818 sent     72 failed    2.6%
+rollout, 4-prestop-delay    3339 sent      0 failed    0.0%
 
-drain, no budget            1311 sent    149 failed   11.4%
-drain, with budget          3323 sent      0 failed    0.0%
+drain, no budget            1304 sent    146 failed   11.2%
+drain, with budget          3306 sent      0 failed    0.0%
 ```
 
-The failure counts before the full fix vary between runs. In six measurements, the first line was between
-43.5% and 62.6%. The tests require 0 failures for the two lines with the full fix.
+The failure counts before the full fix vary between runs. In eight measurements, the first line was between
+39.4% and 62.6%. The tests require 0 failures for the two lines with the full fix.
 
 ## What each step changes
 
@@ -41,7 +41,7 @@ The failure counts before the full fix vary between runs. In six measurements, t
 2. A readiness probe makes the rollout wait for the new pods. The remaining failures happen when old pods
    stop.
 3. With a graceful stop, the server finishes its open requests on SIGTERM. Answers that were cut off fell
-   from 16 to 1. New connections still fail, because nodes keep sending them to a pod that has stopped.
+   from 20 to 0. New connections still fail, because nodes keep sending them to a pod that has stopped.
 4. A 5 second preStop sleep covers that gap. Kubernetes stops the pod and takes it out of the Service at
    the same time, and the sleep keeps the pod serving until every node has removed it.
 

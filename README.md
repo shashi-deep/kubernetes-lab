@@ -9,7 +9,7 @@ The cluster tests run in GitHub Actions on a [kind](https://kind.sigs.k8s.io/) c
 
 | Project | Problem | Approach and result |
 | --- | --- | --- |
-| [01-zero-downtime-rollout](01-zero-downtime-rollout) | A rolling update drops requests | Readiness probe, graceful stop and preStop delay. 0 of 3231 requests failed, compared with 528 of 843 before |
+| [01-zero-downtime-rollout](01-zero-downtime-rollout) | A rolling update drops requests | Readiness probe, graceful stop and preStop delay. 0 of 3339 requests failed, compared with 452 of 741 before |
 | [02-admission-policies](02-admission-policies) | Unsafe pods get past review | CEL policies in the API server, tested with manifests that must be refused and others that must be accepted |
 | [03-network-policy-tests](03-network-policy-tests) | It is unclear what a NetworkPolicy really allows | Every connection between the pods is tried and compared with a table. 22 were wrongly open before, 0 after |
 | [04-rbac-auditor](04-rbac-auditor) | Harmless-looking access leads to cluster-admin | An auditor that follows groups, aggregated roles and service accounts. Same answer as the API server on 320 of 320 questions |
