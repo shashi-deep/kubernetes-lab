@@ -28,7 +28,7 @@ jobs:
         project: >-
           ${{ fromJSON(inputs.projects || '["01-zero-downtime-rollout", "02-admission-policies",
           "03-network-policy-tests", "04-rbac-auditor", "05-tiny-operator",
-          "06-hpa-behaviour-lab", "07-manifest-linter"]') }}
+          "06-hpa-behaviour-lab", "07-manifest-linter", "08-gpu-gang-scheduling"]') }}
     env:
       PYTHONUNBUFFERED: "1"
     steps:

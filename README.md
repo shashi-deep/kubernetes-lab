@@ -1,8 +1,8 @@
 # kubernetes-lab
 
 Reproductions and fixes for common Kubernetes problems: requests lost in a rollout, unsafe pods, open
-network paths, indirect admin access, half-built objects, unstable autoscaling and manifests that cause an
-outage. Each project shows the problem happening and tests the fix.
+network paths, indirect admin access, half-built objects, unstable autoscaling, manifests that cause an
+outage and GPU jobs that block each other. Each project shows the problem happening and tests the fix.
 
 The cluster tests run in GitHub Actions on a [kind](https://kind.sigs.k8s.io/) cluster with Kubernetes
 1.37.0. The output in each README is copied from those runs.
@@ -16,6 +16,7 @@ The cluster tests run in GitHub Actions on a [kind](https://kind.sigs.k8s.io/) c
 | [05-tiny-operator](05-tiny-operator) | An operator that crashes partway leaves objects half built | A loop that compares state, tested with a crash after each of its 6 writes |
 | [06-hpa-behaviour-lab](06-hpa-behaviour-lab) | The autoscaler flaps, or reacts too late | A simulator that matches the real controller on 180 of 180 decisions |
 | [07-manifest-linter](07-manifest-linter) | Valid manifests cause an outage later | A linter that states the consequence of each mistake, with most of its rules confirmed on a cluster |
+| [08-gpu-gang-scheduling](08-gpu-gang-scheduling) | Training jobs each hold some of the GPUs and wait for the rest | Gang scheduling in Kubernetes 1.37 with pretend GPUs. 3 of 5 rounds got stuck without it, 0 of 5 with it |
 
 ## Run it
 

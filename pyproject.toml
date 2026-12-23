@@ -30,6 +30,7 @@ pythonpath = [
   "05-tiny-operator",
   "06-hpa-behaviour-lab",
   "07-manifest-linter",
+  "08-gpu-gang-scheduling",
 ]
 
 [tool.ruff]
