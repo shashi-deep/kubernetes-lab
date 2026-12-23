@@ -1,8 +1,8 @@
-"""A small operator without a framework. One Site becomes a ConfigMap, a Deployment, a Service
-and a line in a shared route table.
+"""An operator without a framework. One Site becomes a ConfigMap, a Deployment, a Service and a
+line in a shared route table.
 
-It never asks "what just happened?". Every pass reads the current state and writes the wanted
-state, so a pass that was cut short is repaired by the next one. Standard library only.
+Every pass reads the current state and writes the wanted state, and events only decide when a pass
+runs. A pass that was cut short is therefore repaired by the next one. Standard library only.
 """
 
 import datetime
@@ -30,8 +30,16 @@ class ApiError(Exception):
         self.status = status
 
 
+def error_message(body: bytes) -> str:
+    """The message in a Status object. An overloaded API server answers in plain text instead."""
+    try:
+        return json.loads(body).get("message", "")
+    except ValueError:
+        return body.decode(errors="replace").strip()
+
+
 class Kube:
-    """Just enough of the Kubernetes API, with the pod's own service account."""
+    """The few Kubernetes API calls this needs, with the pod's own service account."""
 
     home = "/var/run/secrets/kubernetes.io/serviceaccount/"
 
@@ -48,7 +56,7 @@ class Kube:
         try:
             return urllib.request.urlopen(request, context=self.trust, timeout=timeout)
         except urllib.error.HTTPError as error:
-            raise ApiError(error.code, json.load(error).get("message", "")) from None
+            raise ApiError(error.code, error_message(error.read())) from None
 
     def get(self, path: str) -> dict | None:
         try:

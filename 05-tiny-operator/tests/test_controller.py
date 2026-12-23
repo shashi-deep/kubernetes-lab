@@ -1,10 +1,12 @@
 """One pass of the controller at a time, against an in-memory API. No cluster needed."""
 
 import copy
+import io
+import urllib.error
 
 import controller
 import pytest
-from controller import APPLY, FINALIZER, ROUTES, ApiError, reconcile
+from controller import APPLY, FINALIZER, ROUTES, ApiError, Kube, reconcile
 
 PATH = "/apis/lab.example.com/v1/namespaces/sites/sites/hello"
 
@@ -154,3 +156,23 @@ def test_children_are_applied_and_not_merged(monkeypatch):
     )
     kube.run()
     assert all(kinds[path] == APPLY for path, _ in controller.children(kube.get(PATH)))
+
+
+@pytest.mark.parametrize(
+    ("body", "message"),
+    [
+        (b'{"kind": "Status", "message": "conflict"}', "HTTP 429: conflict"),
+        (b"Too many requests, please try again later.\n", "HTTP 429: Too many requests, please"),
+    ],
+)
+def test_an_error_becomes_an_api_error_also_in_plain_text(monkeypatch, tmp_path, body, message):
+    def refuse(request, **_):
+        raise urllib.error.HTTPError(request.full_url, 429, "", {}, io.BytesIO(body))
+
+    (tmp_path / "token").write_text("test")
+    monkeypatch.setattr(Kube, "home", f"{tmp_path}/")
+    monkeypatch.setattr(controller.ssl, "create_default_context", lambda cafile: None)
+    monkeypatch.setattr(controller.urllib.request, "urlopen", refuse)
+    with pytest.raises(ApiError, match=message) as raised:
+        Kube().get("/api/v1/namespaces/sites/configmaps/hello")
+    assert raised.value.status == 429

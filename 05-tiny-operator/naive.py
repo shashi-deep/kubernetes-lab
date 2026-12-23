@@ -1,7 +1,7 @@
-"""How many first operators look: react to a new Site by creating its objects, one by one.
+"""The comparison case: react to a new Site by creating its objects, one by one.
 
-It works until it stops halfway. After a restart the first create answers 409 Conflict, the
-handler gives up, and nothing ever creates the rest.
+If the process stops partway, the first create after the restart answers 409 Conflict, the handler
+gives up, and nothing creates the rest.
 """
 
 import json
