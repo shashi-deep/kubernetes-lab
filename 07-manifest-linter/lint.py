@@ -99,13 +99,14 @@ def label(obj: dict) -> str:
 
 
 def pod_labels(workload: dict) -> dict:
-    return workload["spec"]["template"].get("metadata", {}).get("labels") or {}
+    return (workload["spec"]["template"].get("metadata") or {}).get("labels") or {}
 
 
 def containers(workload: dict) -> list[dict]:
     """Main containers, plus init containers that keep running as sidecars."""
     spec = workload["spec"]["template"]["spec"]
-    sidecars = [c for c in spec.get("initContainers", []) if c.get("restartPolicy") == "Always"]
+    inits = spec.get("initContainers") or []  # Helm charts often leave an empty key
+    sidecars = [c for c in inits if c.get("restartPolicy") == "Always"]
     return spec["containers"] + sidecars
 
 
@@ -174,18 +175,23 @@ def liveness_equals_readiness(files: Manifests) -> Iterator[Problem]:
 def blocking_pdb(files: Manifests) -> Iterator[Problem]:
     for budget in files.all("PodDisruptionBudget"):
         spec = budget["spec"]
-        for workload in files.selected(spec.get("selector") or {}, space(budget)):
-            count = files.replicas(workload)
-            if count and allowed_disruptions(spec, count) <= 0:
-                limit = "minAvailable" if "minAvailable" in spec else "maxUnavailable"
-                yield Problem(
-                    "blocking-pdb",
-                    label(budget),
-                    f"{limit}: {spec[limit]} with {count} replica{'s' * (count > 1)} of "
-                    f"{label(workload)} allows no eviction",
-                    "kubectl drain waits forever, so node upgrades stop, or someone forces them.",
-                    "Run one more replica, or use maxUnavailable: 1.",
-                )
+        if spec.get("selector") is None:  # covers no pods, while an empty selector covers them all
+            continue
+        covered = files.selected(spec["selector"], space(budget))
+        counts = [files.replicas(workload) for workload in covered]
+        if None in counts and "minAvailable" in spec:
+            continue
+        total = sum(count or 0 for count in counts)  # one budget is shared by all these pods
+        if total and allowed_disruptions(spec, total) <= 0:
+            limit = "minAvailable" if "minAvailable" in spec else "maxUnavailable"
+            yield Problem(
+                "blocking-pdb",
+                label(budget),
+                f"{limit}: {spec[limit]} with {total} replica{'s' * (total > 1)} of "
+                f"{' and '.join(map(label, covered))} allows no eviction",
+                "kubectl drain waits forever, so node upgrades stop, or someone forces them.",
+                "Run one more replica, or use maxUnavailable: 1.",
+            )
 
 
 def allowed_disruptions(spec: dict, count: int) -> int:
@@ -202,12 +208,10 @@ def allowed_disruptions(spec: dict, count: int) -> int:
 @rule("no-memory-limit")
 def no_memory_limit(files: Manifests) -> Iterator[Problem]:
     for workload in files.all(*WORKLOADS):
-        if "memory" in (workload["spec"]["template"]["spec"].get("resources") or {}).get(
-            "limits", {}
-        ):
+        if has_memory_limit(workload["spec"]["template"]["spec"]):
             continue  # a limit for the whole pod
         for container in containers(workload):
-            if "memory" not in ((container.get("resources") or {}).get("limits") or {}):
+            if not has_memory_limit(container):
                 yield Problem(
                     "no-memory-limit",
                     label(workload),
@@ -216,6 +220,10 @@ def no_memory_limit(files: Manifests) -> Iterator[Problem]:
                     "also kills pods that did nothing wrong.",
                     "Set resources.limits.memory, usually equal to the request.",
                 )
+
+
+def has_memory_limit(spec: dict) -> bool:
+    return "memory" in ((spec.get("resources") or {}).get("limits") or {})
 
 
 @rule("selector-mismatch")
@@ -253,8 +261,8 @@ def unknown_target_port(files: Manifests) -> Iterator[Problem]:
     for service in files.all("Service"):
         chosen = service["spec"].get("selector")
         for workload in files.selected({"matchLabels": chosen}, space(service)) if chosen else []:
-            ports = {p.get("name") for c in containers(workload) for p in c.get("ports", [])}
-            for port in service["spec"].get("ports", []):
+            ports = {p.get("name") for c in containers(workload) for p in c.get("ports") or []}
+            for port in service["spec"].get("ports") or []:
                 target = port.get("targetPort", port["port"])
                 if isinstance(target, str) and target not in ports:
                     yield Problem(

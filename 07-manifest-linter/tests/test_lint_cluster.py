@@ -1,4 +1,4 @@
-"""Do the mistakes really cause what the linter says? Bad and good examples in a real cluster."""
+"""Cause the event each rule warns about, with the bad and the good example on a real cluster."""
 
 import json
 import time

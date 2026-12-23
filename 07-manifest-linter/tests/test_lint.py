@@ -84,6 +84,37 @@ def test_pdb_uses_the_minimum_of_the_autoscaler():
     assert rules_after(change) == ["blocking-pdb"]
 
 
+@pytest.mark.parametrize(
+    ("spec", "found"),
+    [
+        ({"minAvailable": 2}, []),  # 2 shop pods plus 2 cart pods, so 2 may go
+        ({"minAvailable": 4}, ["blocking-pdb"]),
+        ({"minAvailable": "100%"}, ["blocking-pdb"]),
+    ],
+)
+def test_a_budget_counts_the_pods_of_every_workload_it_covers(spec, found):
+    def change(o):
+        o["PodDisruptionBudget", "shop"]["spec"] = {**spec, "selector": {}}
+
+    assert rules_after(change) == found
+
+
+def test_a_budget_without_a_selector_covers_nothing():
+    def change(o):
+        o["PodDisruptionBudget", "shop"]["spec"] = {"maxUnavailable": 0}
+
+    assert rules_after(change) == []
+
+
+def test_empty_keys_as_helm_writes_them():
+    def change(o):
+        spec = o["Deployment", "cart"]["spec"]["template"]["spec"]
+        spec["initContainers"] = spec["resources"] = None
+        container(o)["ports"] = None
+
+    assert rules_after(change) == []
+
+
 def test_pod_level_memory_limit_counts():
     def without(o):
         container(o)["resources"].pop("limits")
