@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      projects:
+        description: Project folders to run, as a JSON list
+        default: '["01-zero-downtime-rollout"]'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  project:
+    name: ${{ matrix.project }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        project: >-
+          ${{ fromJSON(inputs.projects || '["01-zero-downtime-rollout", "02-admission-policies",
+          "03-network-policy-tests", "04-rbac-auditor", "05-tiny-operator",
+          "06-hpa-behaviour-lab", "07-manifest-linter"]') }}
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+      - run: uv sync --locked
+      - run: uv run ruff check . && uv run ruff format --check .
+      - name: Tests that need no cluster
+        run: uv run pytest ${{ matrix.project }}
+      - name: Create the kind cluster
+        run: tools/cluster.sh ${{ matrix.project }}
+      - name: Demo
+        run: uv run python ${{ matrix.project }}/demo.py
+      - name: Tests on the cluster
+        run: uv run pytest ${{ matrix.project }} --cluster -m cluster -v -rP
+      - name: Cluster state on failure
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide
+          kubectl get events -A --sort-by=.lastTimestamp | tail -40

@@ -1,0 +1,39 @@
+[project]
+name = "kubernetes-lab"
+version = "0.1.0"
+description = "Seven small Kubernetes projects, each proving one thing on a real API server"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["pyyaml>=6"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff"]
+
+# Installs tools/kube.py, so that every project can import it.
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build]
+include = ["tools/kube.py"]
+sources = ["tools"]
+dev-mode-dirs = ["tools"]
+
+[tool.pytest.ini_options]
+addopts = "-ra"
+markers = ["cluster: needs a running kind cluster; run with --cluster"]
+pythonpath = [
+  "01-zero-downtime-rollout",
+  "02-admission-policies",
+  "03-network-policy-tests",
+  "04-rbac-auditor",
+  "05-tiny-operator",
+  "06-hpa-behaviour-lab",
+  "07-manifest-linter",
+]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+extend-select = ["I", "B", "UP"]
