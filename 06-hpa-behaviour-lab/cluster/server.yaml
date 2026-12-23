@@ -1,0 +1,41 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: fake-metrics, namespace: hpa-lab}
+spec:
+  selector: {matchLabels: {app: fake-metrics}}
+  template:
+    metadata: {labels: {app: fake-metrics}}
+    spec:
+      containers:
+        - name: server
+          image: python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+          command: [python, /config/fake_metrics.py]
+          readinessProbe:
+            httpGet: {path: /apis/external.metrics.k8s.io/v1beta1, port: 6443, scheme: HTTPS}
+            periodSeconds: 1
+          volumeMounts:
+            - {name: config, mountPath: /config}
+            - {name: tls, mountPath: /tls}
+      volumes:
+        - name: config
+          configMap: {name: fake-metrics}
+        - name: tls
+          secret: {secretName: fake-metrics}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: fake-metrics, namespace: hpa-lab}
+spec:
+  selector: {app: fake-metrics}
+  ports: [{port: 443, targetPort: 6443}]
+---
+apiVersion: apiregistration.k8s.io/v1
+kind: APIService
+metadata: {name: v1beta1.external.metrics.k8s.io}
+spec:
+  group: external.metrics.k8s.io
+  version: v1beta1
+  groupPriorityMinimum: 100
+  versionPriority: 100
+  insecureSkipTLSVerify: true # a throwaway certificate, made for each run on a local cluster
+  service: {name: fake-metrics, namespace: hpa-lab}
