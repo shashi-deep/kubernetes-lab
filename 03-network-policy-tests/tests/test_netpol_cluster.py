@@ -34,11 +34,11 @@ def test_the_full_set_allows_exactly_the_table():
     assert netcheck.connect("web", [NAME]) == ["ok"]
 
 
-def test_without_the_dns_rule_lookups_fail_although_the_path_is_open():
+def test_without_the_dns_rule_lookups_fail_although_connections_by_ip_work():
     netcheck.apply("policies")
     netcheck.kubectl("delete", "networkpolicy", "allow-dns", "-n", "shop")
     assert netcheck.connected(netcheck.probe()) == netcheck.ALLOWED
-    assert netcheck.connect("web", [NAME]) != ["ok"]
+    assert netcheck.connect("web", [NAME]) == ["DNS"]
 
 
 def test_one_extra_dash_lets_grafana_in():
