@@ -1,0 +1,49 @@
+# No privileged containers and no host namespaces. pods/ephemeralcontainers matters here: without
+# it, "kubectl debug --profile=sysadmin" can add a privileged container to a pod that passed.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: privileged
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods]
+        operations: [CREATE]
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods/ephemeralcontainers]
+        operations: [UPDATE]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        resources: [deployments, statefulsets, daemonsets]
+        operations: [CREATE, UPDATE]
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        resources: [jobs, cronjobs]
+        operations: [CREATE, UPDATE]
+  variables:
+    - name: pod
+      expression: >-
+        object.kind == 'Pod' ? object.spec :
+        object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+        object.spec.template.spec
+    - name: unchanged
+      expression: >-
+        oldObject != null && variables.pod == (
+        object.kind == 'Pod' ? oldObject.spec :
+        object.kind == 'CronJob' ? oldObject.spec.jobTemplate.spec.template.spec :
+        oldObject.spec.template.spec)
+    - name: bad
+      expression: >-
+        (variables.pod.containers
+        + variables.pod.?initContainers.orValue([])
+        + variables.pod.?ephemeralContainers.orValue([]))
+        .filter(c, c.?securityContext.?privileged.orValue(false))
+        .map(c, 'privileged container ' + c.name)
+        + ['hostNetwork', 'hostPID', 'hostIPC'].filter(f, f in variables.pod && variables.pod[f])
+  validations:
+    - expression: variables.unchanged || variables.bad.size() == 0
+      messageExpression: "'not allowed: ' + variables.bad.join(', ')"

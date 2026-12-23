@@ -1,0 +1,97 @@
+# Each manifest breaks exactly one rule. The annotation holds the message it must be refused with.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: latest-tag
+  annotations: {expect: "image needs a version tag or a digest: web (nginx:latest)"}
+spec:
+  containers:
+    - name: web
+      image: nginx:latest
+      resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: registry-port-is-not-a-tag
+  annotations: {expect: "image needs a version tag or a digest: web (registry.example.com:5000/web)"}
+spec:
+  containers:
+    - name: web
+      image: registry.example.com:5000/web
+      resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: untagged-init-container
+  annotations: {expect: "image needs a version tag or a digest: migrate (busybox)"}
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      initContainers:
+        - name: migrate
+          image: busybox
+          resources: {requests: {cpu: 10m, memory: 16Mi}}
+      containers:
+        - name: web
+          image: nginx:1.29.4
+          resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: no-memory-request
+  annotations: {expect: "set cpu and memory requests on: web"}
+spec:
+  containers:
+    - name: web
+      image: nginx:1.29.4
+      resources: {requests: {cpu: 10m}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cronjob-without-requests
+  annotations: {expect: "set cpu and memory requests on: job"}
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: job
+              image: busybox:1.37.0
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: privileged-pod
+  annotations: {expect: "not allowed: privileged container web"}
+spec:
+  containers:
+    - name: web
+      image: nginx:1.29.4
+      securityContext: {privileged: true}
+      resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: host-namespaces
+  annotations: {expect: "not allowed: hostNetwork, hostPID"}
+spec:
+  selector: {matchLabels: {app: agent}}
+  template:
+    metadata: {labels: {app: agent}}
+    spec:
+      hostNetwork: true
+      hostPID: true
+      containers:
+        - name: agent
+          image: busybox:1.37.0
+          resources: {requests: {cpu: 10m, memory: 16Mi}}

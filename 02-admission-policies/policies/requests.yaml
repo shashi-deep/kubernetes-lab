@@ -1,0 +1,43 @@
+# Every container needs CPU and memory requests. A limit is enough, because Kubernetes copies it
+# into the request. Ephemeral containers are left out, because they cannot have resources.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: requests
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods]
+        operations: [CREATE]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        resources: [deployments, statefulsets, daemonsets]
+        operations: [CREATE, UPDATE]
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        resources: [jobs, cronjobs]
+        operations: [CREATE, UPDATE]
+  variables:
+    - name: pod
+      expression: >-
+        object.kind == 'Pod' ? object.spec :
+        object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+        object.spec.template.spec
+    - name: unchanged
+      expression: >-
+        oldObject != null && variables.pod == (
+        object.kind == 'Pod' ? oldObject.spec :
+        object.kind == 'CronJob' ? oldObject.spec.jobTemplate.spec.template.spec :
+        oldObject.spec.template.spec)
+    - name: bad
+      expression: >-
+        (variables.pod.containers + variables.pod.?initContainers.orValue([]))
+        .filter(c, !['cpu', 'memory'].all(r,
+        r in c.?resources.?requests.orValue({}) || r in c.?resources.?limits.orValue({})))
+        .map(c, c.name)
+  validations:
+    - expression: variables.unchanged || variables.bad.size() == 0
+      messageExpression: "'set cpu and memory requests on: ' + variables.bad.join(', ')"

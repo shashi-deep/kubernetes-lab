@@ -1,0 +1,49 @@
+# Images need a version tag or a digest. "web", "web:latest" and "registry:5000/web" are refused.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: image-tag
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods]
+        operations: [CREATE]
+      - apiGroups: [""]
+        apiVersions: [v1]
+        resources: [pods/ephemeralcontainers]
+        operations: [UPDATE]
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        resources: [deployments, statefulsets, daemonsets]
+        operations: [CREATE, UPDATE]
+      - apiGroups: [batch]
+        apiVersions: [v1]
+        resources: [jobs, cronjobs]
+        operations: [CREATE, UPDATE]
+  variables:
+    - name: pod
+      expression: >-
+        object.kind == 'Pod' ? object.spec :
+        object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+        object.spec.template.spec
+    # Old objects that break the rule can still be labelled, scaled and deleted.
+    - name: unchanged
+      expression: >-
+        oldObject != null && variables.pod == (
+        object.kind == 'Pod' ? oldObject.spec :
+        object.kind == 'CronJob' ? oldObject.spec.jobTemplate.spec.template.spec :
+        oldObject.spec.template.spec)
+    - name: bad
+      expression: >-
+        (variables.pod.containers
+        + variables.pod.?initContainers.orValue([])
+        + variables.pod.?ephemeralContainers.orValue([]))
+        .filter(c, !c.image.contains('@') &&
+        (!c.image.matches(':[^/:]+$') || c.image.endsWith(':latest')))
+        .map(c, c.name + ' (' + c.image + ')')
+  validations:
+    - expression: variables.unchanged || variables.bad.size() == 0
+      messageExpression: "'image needs a version tag or a digest: ' + variables.bad.join(', ')"

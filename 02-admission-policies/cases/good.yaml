@@ -1,0 +1,68 @@
+apiVersion: v1
+kind: Pod
+metadata: {name: version-tag}
+spec:
+  containers:
+    - name: web
+      image: nginx:1.29.4
+      resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: digest-beats-latest}
+spec:
+  containers:
+    - name: web
+      image: nginx:latest@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+apiVersion: v1
+kind: Pod
+metadata: {name: registry-port-and-tag}
+spec:
+  containers:
+    - name: web
+      image: registry.example.com:5000/team/web:1.0
+      resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+# A Deployment, because the API server itself fills in the requests of a Pod before any policy runs.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: limits-only}
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.29.4
+          resources: {limits: {cpu: 100m, memory: 64Mi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: deployment}
+spec:
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.29.4
+          resources: {requests: {cpu: 10m, memory: 16Mi}}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: cronjob}
+spec:
+  schedule: "0 * * * *"
+  jobTemplate:
+    spec:
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: job
+              image: busybox:1.37.0
+              resources: {requests: {cpu: 10m, memory: 16Mi}}
