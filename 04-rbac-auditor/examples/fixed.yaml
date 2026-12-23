@@ -1,0 +1,101 @@
+# The same jobs with narrower access. Compare with risky.yaml, number by number.
+apiVersion: v1
+kind: List
+items:
+  # 1 and 2. The admin account moved to its own namespace, where nobody else can start pods, and
+  # it has "edit" in the namespace it deploys to instead of cluster-admin.
+  - {apiVersion: v1, kind: Namespace, metadata: {name: ci}}
+  - {apiVersion: v1, kind: Namespace, metadata: {name: deploy}}
+  - {apiVersion: v1, kind: Namespace, metadata: {name: shop}}
+  - {apiVersion: v1, kind: ServiceAccount, metadata: {name: build-bot, namespace: ci}}
+  - {apiVersion: v1, kind: ServiceAccount, metadata: {name: deployer, namespace: deploy}}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: start-builds, namespace: ci}
+    rules:
+      - {apiGroups: [""], resources: [pods, pods/log], verbs: [get, list, create]}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: build-bot, namespace: ci}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: start-builds}
+    subjects: [{kind: ServiceAccount, name: build-bot, namespace: ci}]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: deployer, namespace: shop}
+    rules:
+      - {apiGroups: [apps], resources: [deployments], verbs: [get, list, create, patch]}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: deployer, namespace: shop}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: deployer}
+    subjects: [{kind: ServiceAccount, name: deployer, namespace: deploy}]
+
+  # 3. The label stays, the secrets go.
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: backup-status
+      labels: {rbac.authorization.k8s.io/aggregate-to-view: "true"}
+    rules:
+      - {apiGroups: [backup.example.com], resources: [backups], verbs: [get, list]}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: support-view}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+    subjects: [{kind: Group, name: support, apiGroup: rbac.authorization.k8s.io}]
+
+  # 4. One account, one named secret, and get instead of list.
+  - {apiVersion: v1, kind: ServiceAccount, metadata: {name: web, namespace: shop}}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: read-config, namespace: shop}
+    rules:
+      - {apiGroups: [""], resources: [secrets], resourceNames: [web-config], verbs: [get]}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: web-reads-config, namespace: shop}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: read-config}
+    subjects: [{kind: ServiceAccount, name: web, namespace: shop}]
+
+  # 5. The kubelet checks nodes/metrics and nodes/stats for these endpoints, so nodes/proxy can go.
+  - {apiVersion: v1, kind: Namespace, metadata: {name: monitoring}}
+  - {apiVersion: v1, kind: ServiceAccount, metadata: {name: agent, namespace: monitoring}}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: node-metrics}
+    rules:
+      - {apiGroups: [""], resources: [nodes, nodes/metrics, nodes/stats], verbs: [get, list]}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: monitoring-agent}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: node-metrics}
+    subjects: [{kind: ServiceAccount, name: agent, namespace: monitoring}]
+
+  # 6. bind is limited to one named role. The helpdesk may act as one named test user.
+  - {apiVersion: v1, kind: Namespace, metadata: {name: tools}}
+  - {apiVersion: v1, kind: ServiceAccount, metadata: {name: onboarding, namespace: tools}}
+  - {apiVersion: v1, kind: ServiceAccount, metadata: {name: helpdesk, namespace: tools}}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: onboarding}
+    rules:
+      - {apiGroups: [rbac.authorization.k8s.io], resources: [clusterrolebindings], verbs: [create]}
+      - apiGroups: [rbac.authorization.k8s.io]
+        resources: [clusterroles]
+        resourceNames: [view]
+        verbs: [bind]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: onboarding}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: onboarding}
+    subjects: [{kind: ServiceAccount, name: onboarding, namespace: tools}]
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: helpdesk}
+    rules:
+      - {apiGroups: [""], resources: [users], resourceNames: [test-user], verbs: [impersonate]}
+  - apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: helpdesk}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: helpdesk}
+    subjects: [{kind: ServiceAccount, name: helpdesk, namespace: tools}]

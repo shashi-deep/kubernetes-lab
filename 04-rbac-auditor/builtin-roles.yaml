@@ -1,0 +1,49 @@
+# The default roles that manifests refer to but never contain, cut down to the rules this tool
+# looks at. Source: kubernetes v1.37.0, bootstrappolicy/testdata/cluster-roles.yaml.
+# A dump of a live cluster has the full versions, and those replace these.
+apiVersion: v1
+kind: List
+items:
+  - kind: ClusterRole
+    metadata: {name: cluster-admin}
+    rules:
+      - {apiGroups: ["*"], resources: ["*"], verbs: ["*"]}
+  - kind: ClusterRole
+    metadata:
+      name: view
+      labels: {rbac.authorization.k8s.io/aggregate-to-edit: "true"}
+    aggregationRule:
+      clusterRoleSelectors:
+        - matchLabels: {rbac.authorization.k8s.io/aggregate-to-view: "true"}
+  - kind: ClusterRole
+    metadata:
+      name: edit
+      labels: {rbac.authorization.k8s.io/aggregate-to-admin: "true"}
+    aggregationRule:
+      clusterRoleSelectors:
+        - matchLabels: {rbac.authorization.k8s.io/aggregate-to-edit: "true"}
+  - kind: ClusterRole
+    metadata: {name: admin}
+    aggregationRule:
+      clusterRoleSelectors:
+        - matchLabels: {rbac.authorization.k8s.io/aggregate-to-admin: "true"}
+  - kind: ClusterRole
+    metadata:
+      name: system:aggregate-to-edit
+      labels: {rbac.authorization.k8s.io/aggregate-to-edit: "true"}
+    rules:
+      - {apiGroups: [""], resources: [secrets, pods/exec], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods, pods/exec, secrets, configmaps], verbs: [create, patch, update, delete]}
+      - {apiGroups: [""], resources: [replicationcontrollers], verbs: [create, patch, update, delete]}
+      - {apiGroups: [""], resources: [serviceaccounts], verbs: [impersonate]}
+      - {apiGroups: [""], resources: [serviceaccounts/token], verbs: [create]}
+      - apiGroups: [apps]
+        resources: [deployments, statefulsets, daemonsets, replicasets]
+        verbs: [create, patch, update, delete]
+      - {apiGroups: [batch], resources: [jobs, cronjobs], verbs: [create, patch, update, delete]}
+  - kind: ClusterRole
+    metadata:
+      name: system:aggregate-to-view
+      labels: {rbac.authorization.k8s.io/aggregate-to-view: "true"}
+    rules:
+      - {apiGroups: [""], resources: [configmaps, pods, serviceaccounts], verbs: [get, list, watch]}
