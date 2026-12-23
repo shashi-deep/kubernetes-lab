@@ -43,7 +43,7 @@ QUESTIONS = [  # verb, API group, resource, namespace, name
     ("create", RBAC, "clusterrolebindings", None, ""),
     ("*", "*", "*", None, ""),
 ]
-THIEF = """
+BUILD_POD = """
 apiVersion: v1
 kind: Pod
 metadata: {name: ordinary-build, namespace: ci}
@@ -113,7 +113,7 @@ def test_same_answers_as_the_api_server(live):
     print(f"\n{len(answers)} questions, {sum(answers)} allowed, same answer every time")
 
 
-def test_live_dump_gives_the_same_critical_findings(live):
+def test_live_dump_has_every_critical_finding_of_the_files(live):
     def critical(cluster):
         return {f"{f.subject} {f.what}" for f in audit(cluster) if f.level == "critical"}
 
@@ -123,7 +123,7 @@ def test_live_dump_gives_the_same_critical_findings(live):
     assert found >= expected
 
 
-def test_the_build_bot_really_can_read_a_secret_it_has_no_access_to(live):
+def test_the_build_bot_reads_a_secret_it_has_no_access_to(live):
     if run("get", "namespace", "vault").returncode:
         kubectl("create", "namespace", "vault")
         kubectl(
@@ -132,8 +132,35 @@ def test_the_build_bot_really_can_read_a_secret_it_has_no_access_to(live):
     bot = "--as=system:serviceaccount:ci:build-bot"
     direct = run("get", "secret", "demo", "-n", "vault", bot)
     assert "Forbidden" in direct.stderr
-    kubectl("create", bot, "-f", "-", stdin=THIEF)
-    kubectl("wait", "-n", "ci", "pod/ordinary-build", "--for=jsonpath={.status.phase}=Succeeded")
+    kubectl("delete", "pod", "ordinary-build", "-n", "ci", "--ignore-not-found")
+    kubectl("create", bot, "-f", "-", stdin=BUILD_POD)
+    done = "--for=jsonpath={.status.phase}=Succeeded"
+    kubectl("wait", "-n", "ci", "pod/ordinary-build", done, "--timeout=120s")
     logs = kubectl("logs", "-n", "ci", "ordinary-build", bot)
     print(f"\ndirect: {direct.stderr.strip()}\nthrough a pod: {logs.strip()}")
     assert logs.strip() == "FAKE-0000"
+
+
+def test_exec_needs_create_and_get_alone_is_refused():
+    command = ("exec", "-n", "kube-system", "kube-scheduler-kind-control-plane")
+    command = (*command, "--as=exec-tester", "--", "kube-scheduler", "--version")
+    role = {
+        "apiVersion": f"{RBAC}/v1",
+        "kind": "Role",
+        "metadata": {"name": "exec-tester", "namespace": "kube-system"},
+        "rules": [{"apiGroups": [""], "resources": ["pods", "pods/exec"], "verbs": ["get"]}],
+    }
+    binding = {
+        "apiVersion": f"{RBAC}/v1",
+        "kind": "RoleBinding",
+        "metadata": role["metadata"],
+        "roleRef": {"apiGroup": RBAC, "kind": "Role", "name": "exec-tester"},
+        "subjects": [{"apiGroup": RBAC, "kind": "User", "name": "exec-tester"}],
+    }
+    kubectl("apply", "-f", "-", stdin=yaml.safe_dump_all([role, binding]))
+    refused = run(*command)
+    print(f"\nget only: {refused.stderr.strip()}")
+    assert refused.returncode != 0 and "forbidden" in refused.stderr.lower()
+    role["rules"][0]["verbs"] = ["get", "create"]
+    kubectl("apply", "-f", "-", stdin=yaml.safe_dump(role))
+    assert "Kubernetes v" in kubectl(*command)

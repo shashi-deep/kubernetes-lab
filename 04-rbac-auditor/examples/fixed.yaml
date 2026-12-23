@@ -30,7 +30,7 @@ items:
     roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: deployer}
     subjects: [{kind: ServiceAccount, name: deployer, namespace: deploy}]
 
-  # 3. The label stays, the secrets go.
+  # 3. The label is kept, and the rule for secrets is removed.
   - apiVersion: rbac.authorization.k8s.io/v1
     kind: ClusterRole
     metadata:

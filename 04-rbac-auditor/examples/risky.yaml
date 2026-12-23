@@ -1,4 +1,4 @@
-# Six kinds of access that look harmless on their own line. All names are invented.
+# Access that looks harmless one rule at a time. All names are invented.
 apiVersion: v1
 kind: List
 items:
@@ -22,7 +22,7 @@ items:
     roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
     subjects: [{kind: ServiceAccount, name: deployer, namespace: ci}]
 
-  # 2. A person in the dev-team group has "edit" in ci, so the same door is open to them.
+  # 2. A person in the dev-team group has "edit" in ci, so the same path works for them.
   - apiVersion: rbac.authorization.k8s.io/v1
     kind: RoleBinding
     metadata: {name: dev-team, namespace: ci}

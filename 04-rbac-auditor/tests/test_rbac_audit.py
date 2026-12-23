@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from rbac_audit import Cluster, Subject, audit, read_objects
+from rbac_audit import RBAC, Cluster, Subject, audit, main, read_objects
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
@@ -116,12 +116,17 @@ def test_other_namespaces_are_out_of_reach():
         (rule(["watch"], ["*"]), "critical"),
         (rule(["get"], ["secrets"], names=["one"]), None),
         (rule(["create"], ["secrets"]), None),
-        (rule(["escalate"], ["clusterroles"], ["rbac.authorization.k8s.io"]), "critical"),
+        (rule(["escalate"], ["clusterroles"], [RBAC]), "critical"),
         (rule(["bind"], ["*"], ["*"]), "critical"),
+        (rule(["bind"], ["clusterroles"], [RBAC], names=["cluster-admin"]), "critical"),
+        (rule(["bind"], ["clusterroles"], [RBAC], names=["view"]), None),
         (rule(["impersonate"], ["groups"]), "critical"),
+        (rule(["impersonate"], ["groups"], names=["system:masters"]), "critical"),
+        (rule(["impersonate"], ["users"], names=["test-user"]), None),
         (rule(["get"], ["nodes/proxy"]), "critical"),
         (rule(["get"], ["*/proxy"]), "critical"),
-        (rule(["get"], ["pods/exec"]), "high"),
+        (rule(["create"], ["pods/exec"]), "high"),
+        (rule(["get"], ["pods/exec"]), None),
         (rule(["*"], ["configmaps"]), "medium"),
         (rule(["get"], ["configmaps"]), None),
     ],
@@ -140,3 +145,13 @@ def test_account_bound_as_a_plain_user_name():
     ]
     subject = Subject("ServiceAccount", "a", "app")
     assert Cluster(objects).find(subject, "get", "", "secrets", "anywhere")
+
+
+@pytest.mark.parametrize("member", ["alice", "alice=", "=dev-team"])
+def test_an_incomplete_member_option_is_refused(monkeypatch, capsys, member):
+    command = ["rbac_audit.py", str(EXAMPLES / "fixed.yaml"), "--member", member]
+    monkeypatch.setattr("sys.argv", command)
+    with pytest.raises(SystemExit) as stopped:
+        main()
+    assert stopped.value.code == 2
+    assert "USER=GROUP" in capsys.readouterr().err

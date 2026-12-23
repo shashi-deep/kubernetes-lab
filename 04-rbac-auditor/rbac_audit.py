@@ -103,7 +103,7 @@ class Cluster:
         self.accounts: set[Subject] = set()
         self.direct: dict[Subject, list[Grant]] = {}
         bindings = []
-        for obj in [*read_objects([BUILT_IN]), *objects]:  # a role in the input replaces ours
+        for obj in [*read_objects([BUILT_IN]), *objects]:  # input replaces built-in roles
             kind, meta = obj.get("kind"), obj.get("metadata", {})
             if kind in ("Role", "ClusterRole"):
                 namespace = meta.get("namespace", "default") if kind == "Role" else ""
@@ -225,16 +225,22 @@ def direct_risks(grant: Grant) -> Iterator[tuple[str, str, str]]:
         ("bind", ["roles", "clusterroles"]),
     ):
         if any(grant.allows(verb, RBAC, target) for target in targets):
-            yield (
-                "critical" if wide else "high",
-                f"has the {verb} verb on roles {where}",
-                "It switches off the rule that you can only hand out access you already have.",
-            )
+            what = f"has the {verb} verb on roles {where}"
+        elif verb == "bind" and grant.allows(verb, RBAC, "clusterroles", "cluster-admin"):
+            what = f"can bind the role cluster-admin {where}"
+        else:
+            continue
+        yield (
+            "critical" if wide else "high",
+            what,
+            "It switches off the rule that you can only hand out access you already have.",
+        )
     people = [kind for kind in ("users", "groups") if grant.allows("impersonate", "", kind)]
-    if wide and people:
+    whom = f"all {' and '.join(people)}" if people else "the group system:masters"
+    if wide and (people or grant.allows("impersonate", "", "groups", "system:masters")):
         yield (
             "critical",
-            f"can impersonate all {' and '.join(people)}",
+            f"can impersonate {whom}",
             "Acting as the group system:masters skips RBAC completely.",
         )
     if wide and any(grant.allows(verb, "", "nodes/proxy") for verb in ("get", "create")):
@@ -243,7 +249,7 @@ def direct_risks(grant: Grant) -> Iterator[tuple[str, str, str]]:
             "can reach the kubelet through nodes/proxy",
             "get is enough to run commands in pods, and it skips admission and audit logs.",
         )
-    if any(grant.allows(verb, "", "pods/exec") for verb in ("get", "create")):
+    if grant.allows("create", "", "pods/exec"):  # since Kubernetes 1.35, get alone is not enough
         yield (
             "high",
             f"can run commands in any pod {where}",
@@ -360,6 +366,8 @@ def main() -> int:
     members: dict[str, list[str]] = {}
     for pair in args.member:
         user, _, group = pair.partition("=")
+        if not (user and group):
+            parser.error(f"--member needs USER=GROUP, not {pair!r}")
         members.setdefault(user, []).append(group)
     cluster = Cluster(read_objects(args.paths), members)
     findings = audit(cluster, args.include_system)
